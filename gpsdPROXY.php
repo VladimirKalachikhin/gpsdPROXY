@@ -56,7 +56,7 @@ TPV,ATT,ALARM,AIS,WPT,PANO,SELF
 
 */
 /*
-Version 1.4.0
+Version 1.4.1
 
 1.4.0	messaging in the form of panorama control
 1.3.0	authorisation & following the route
@@ -146,6 +146,9 @@ if(@$netAISconfig) {	// params.php
 }
 if(!@$boatInfo['shipname']) $boatInfo['shipname'] = (string)uniqid();
 if(!@$boatInfo['mmsi']) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
+if(!@$boatInfo['safetyDepth']) $boatInfo['safetyDepth'] = ($boatInfo['draught'])? $boatInfo['draught']+2.1 : 2;
+if(!@$boatInfo['shallowDepth']) $boatInfo['shallowDepth'] = ($boatInfo['draught'])? $boatInfo['draught']+5 : 5;
+
 //echo "boatInfo:"; print_r($boatInfo); echo "\n";
 
 // WayPoint
@@ -700,7 +703,7 @@ do {
 				break;	// case protocol WS
 			default:
 				//echo "Какой-то другой протокол.          \n";
-				if(@$messages[$sockKey]['PUT'] == TRUE){ 	// прочитали из соединения с каким-то источником данных с протоколом типа gpsg
+				if(@$messages[$sockKey]['PUT'] == TRUE){ 	// прочитали из соединения типа CONNECT с каким-то источником данных с протоколом типа gpsg
 					$messages[$sockKey]['inBuf'] .= $buf;	// 
 					if((mb_strlen($buf,'8bit')==$bufSize) and ($buf[-1]!="\n")){	// прочитан ровно буфер, и сообщение не улеглось ровно в буфер
 						continue; 	// к следующему сокету
@@ -708,6 +711,8 @@ do {
 					$buf = trim($messages[$sockKey]['inBuf']);	// 
 					$messages[$sockKey]['inBuf'] = '';	// 
 
+					// Поскольку соединение типа CONNECT - особенное (т.е., чрезвычайно через задницу),
+					// то обработка данных этого соединения - вообще отдельная и своя.
 					//echo "\n buf from other GPSD # $sockKey ".mb_strlen($buf,'8bit')." bytes     \n"; //echo "$buf \n";
 					$inInstrumentsData = GPSDlikeInstrumentsDataDecode($buf);	// одно сообщение конкретного класса из потока
 					//echo "\n inInstrumentsData from other \n"; print_r($inInstrumentsData);
@@ -763,6 +768,13 @@ do {
 			continue;	// к следующему сокету
 		};
 
+		// Обработка пришедшего от клиента (не от сервера, штатного, или подключенного по команде CONNECT.
+		// Пришедшее от штатного сервера gpsd обрабатыватеся в
+		// $socket === $dataSourceConnectionObject){ 	// соединение с главным источником данных 
+		// , пришедшее от серверов, подключенных по CONNECT обрабатывается в
+		// if(@$messages[$sockKey]['PUT'] == TRUE){ 	// прочитали из соединения типа CONNECT
+		// )
+		// Прийти данные могут как по websocket, так и через обычный socket.
 		// выделим команду и параметры
 		//echo "Сообщение от клиента №$sockKey: ".mb_strlen($buf,'8bit')." байт\n"; //print_r($buf);echo "          \n";
 		if(!is_array($buf))	$buf = explode(';',$buf); 	// 
@@ -785,6 +797,13 @@ do {
 				if($params['enable'] === TRUE){
 					if(!$params['subscribe']) $params['subscribe'] = $defaultSubscribe;
 					//echo "\n count(params)=".(count($params)); print_r($params);
+					// вернуть DEVICES
+					$msg = array('class' => 'DEVICES', 'devices' => array($gpsdProxydevice));
+					$msg = json_encode($msg)."\r\n\r\n";
+					$messages[$sockKey]['output'][] = $msg;
+					// вернуть статус WATCH
+					$msg = '{"class":"WATCH","enable":true,"json":true}'."\r\n\r\n";
+					$messages[$sockKey]['output'][] = $msg;
 					if(count($params)>2){ 	// всегда есть $params['subscribe'], POLL имеет "enable":true, WATCH -- ещё "json":true
 						$messages[$sockKey]['POLL'] = 'WATCH'; 	// отметим, что WATCH получили в виде, означающем, что это не POLL, надо слать данные непрерывно
 						$messages[$sockKey]['minPeriod'] = @$params['minPeriod'];
@@ -797,8 +816,12 @@ do {
 						//echo "\n messages[$sockKey]:"; print_r($messages[$sockKey]);
 						// Сразу отправим ему все уже существующие данные в соответствии с его подпиской
 						foreach($messages[$sockKey]['subscribe'] as $subscribe=>$v){
+							//echo "subscribe=$subscribe;                                  \n";
 							$pollWatchExist[$subscribe] = TRUE;	// отметим, что есть сокет с режимом WATCH и некоторой подпиской
 							switch($subscribe){
+							case "SELF":
+								$messages[$sockKey]['output'][] = json_encode(makeSELF(), JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE)."\r\n\r\n";
+								break;
 							case "TPV":
 								$messages[$sockKey]['output'][] = json_encode(makeWATCH("TPV"), JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE)."\r\n\r\n";
 								break;
@@ -819,8 +842,9 @@ do {
 								//$messages[$sockKey]['output'][] = json_encode(actionPANO(array("action"=>"getList"))['PANO'], JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE)."\r\n\r\n";
 								//echo "\n По подпискеPANO отправлено: messages[$sockKey]['output']:"; print_r($messages[$sockKey]['output']);
 								break;
-							}
+							};
 						};
+						//
 						// Уведомим всех подписчиков, что список участников PANO изменился
 						// Это после отправки ему его подписки, потому что там выставляется pollWatchExist
 						// а клиент с PANOrole иметь подписку ни на что не обязан, хотя не иметь
@@ -834,13 +858,6 @@ do {
 					else {
 						$messages[$sockKey]['POLL'] = TRUE; 	// отметим, что WATCH получили, можно отвечать на POLL
 					};
-					// вернуть DEVICES
-					$msg = array('class' => 'DEVICES', 'devices' => array($gpsdProxydevice));
-					$msg = json_encode($msg)."\r\n\r\n";
-					$messages[$sockKey]['output'][] = $msg;
-					// вернуть статус WATCH
-					$msg = '{"class":"WATCH","enable":true,"json":true}'."\r\n\r\n";
-					$messages[$sockKey]['output'][] = $msg;
 				}
 				elseif($params['enable'] === FALSE){ 	// клиент сказал: всё
 					if($messages[$n]['protocol'] == 'WS'){
@@ -872,7 +889,7 @@ do {
 					//echo "\nby CONNECT, begin handshaking\n";
 					$newDevices = connectToGPSD($socket);	// все будут ждать, пока тут всё подключится
 					if(!$newDevices) break;
-					$messages[$sockKey]['PUT'] = TRUE; 	//
+					$messages[$sockKey]['PUT'] = TRUE; 	// Обозначим, что это соединение типа CONNECT, т.е., мы - клиент, а оно сервер типа gpsd.
 					$devicePresent = array_unique(array_merge($devicePresent,$newDevices));	// плоские массивы
 					//echo "\nCONNECT!\n";
 				}

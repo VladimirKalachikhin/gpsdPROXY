@@ -1575,15 +1575,15 @@ if($instrumentsData[$class]){
 			$lasts[$type] = $data['cachedTime'][$type];
 		};
 	};
+	//print_r($times);
+	if($times) $WATCH['time'] = date(DATE_ATOM,min($times));	// могут быть присланы левые значения времени, или не присланы совсем
+	else $WATCH['time'] = date(DATE_ATOM,time());
 	/*//////// for collision test purpose /////////
 	global $boatInfo;
 	$WATCH['collisionArea'] = $boatInfo['collisionArea'];	
 	$WATCH['collisionSegments'] = $instrumentsData['ALARM']['collisionSegments'];	
 	///////// for collision test purpose ////////*/
-}
-//print_r($times);
-if($times) $WATCH['time'] = date(DATE_ATOM,min($times));	// могут быть присланы левые значения времени, или не присланы совсем
-else $WATCH['time'] = date(DATE_ATOM,time());
+};
 //echo "[makeWATCH] WATCH:      "; print_r($WATCH); echo "\n";;
 //if($class == 'ATT'){echo "[makeWATCH] WATCH:      "; print_r($WATCH); echo "\n";};
 return $WATCH;
