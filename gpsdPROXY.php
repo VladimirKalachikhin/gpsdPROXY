@@ -56,8 +56,9 @@ TPV,ATT,ALARM,AIS,WPT,PANO,SELF
 
 */
 /*
-Version 1.4.1
+Version 1.5.0
 
+1.5.0	depth alarm
 1.4.0	messaging in the form of panorama control
 1.3.0	authorisation & following the route
 1.2.0	work on PHP8
@@ -146,8 +147,10 @@ if(@$netAISconfig) {	// params.php
 }
 if(!@$boatInfo['shipname']) $boatInfo['shipname'] = (string)uniqid();
 if(!@$boatInfo['mmsi']) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
-if(!@$boatInfo['safetyDepth']) $boatInfo['safetyDepth'] = ($boatInfo['draught'])? $boatInfo['draught']+2.1 : 2;
-if(!@$boatInfo['shallowDepth']) $boatInfo['shallowDepth'] = ($boatInfo['draught'])? $boatInfo['draught']+5 : 5;
+if(!@$boatInfo['dangerDepth']) $boatInfo['dangerDepth'] = ($dangerDepth)? $dangerDepth : $boatInfo['draught']+2.1;
+if(!@$boatInfo['shallowDepth']) $boatInfo['shallowDepth'] = ($shallowDepth)? $shallowDepth : $boatInfo['draught'];
+if(!@$boatInfo['collisionDistance']) $boatInfo['collisionDistance'] = ($collisionDistance)? $collisionDistance : 10;
+if(!@$boatInfo['depthControlDistance']) $boatInfo['depthControlDistance'] = ($depthControlDistance)? $depthControlDistance : $boatInfo['collisionDistance'];
 
 //echo "boatInfo:"; print_r($boatInfo); echo "\n";
 
@@ -374,7 +377,6 @@ do {
 	//echo "\n socksWrite:"; print_r($socksWrite); echo "\n";
 	//echo "\n socksWrite содержит ".count($socksWrite)." сокетов до socket_select\n";
 
-	//echo "\n\nНачало. Ждём, пока что-нибудь произойдёт\n";
 	// при тишине раз в  провернём цикл на предмет очистки от умерших сокетов и протухших данных
 	if(function_exists('altReadData')){
 		// Возьмём откуда-то данные каким-то левым способом. 
@@ -387,13 +389,15 @@ do {
 	//echo "\n pollWatchExist="; print_r($pollWatchExist); echo "minSocketTimeout=$minSocketTimeout; SocketTimeout=$SocketTimeout;        \n";
 
 	// Ожидаем сокеты.
+	//echo "\n\nНачало. Ждём, пока что-нибудь произойдёт. SocketTimeout=$SocketTimeout;\n";
 	$num_changed_sockets = socket_select($socksRead, $socksWrite, $socksError, $SocketTimeout); 	// должно ждать
 
 
 	//echo "\nnum_changed_sockets=$num_changed_sockets;      \n";
 	//echo "\n socksWrite содержит ".count($socksWrite)." сокетов после socket_select              \n";
+	//echo "\n socksRead после socket_select:      "; print_r($socksRead); echo "\n";
 	echo($rotateBeam[$rBi]);	// вращающаяся палка
-	echo "Has ".(count($sockets))." client socks, and master$info socks. Ready ".count($socksRead)." read and ".count($socksWrite)." write socks\r";
+	echo "Has ".(count($sockets))." client socks, and master$info socks. Ready ".count($socksRead)." read and ".count($socksWrite)." write socks\r";	// здесь будет указано именно количество изменившихся сокетов
 	$rBi++;
 	if($rBi>=count($rotateBeam)) $rBi = 0;
 
@@ -467,6 +471,12 @@ do {
 		socket_clear_error($socket);
 		if(in_array($socket,$masterSocks,true)) { 	// новое подключение
 			$sock = socket_accept($socket); 	// новый сокет для подключившегося клиента
+			// установим для клиентского сокета timeout в  сек, потому что клиентов по unix socket
+			// мы читаем построчно, и если такой клиент что-нибудь пришлёт, но не пришлёт /n в конце -
+			// ожидание в socket_read будет вечным. Для вообще всех, ибо сокеты опрашиваются же последовательно.
+			// Но облом. Timeout не работает для PHP_NORMAL_READ. Вообще. Оно будет ждать вечно.
+			//socket_set_option($sock, SOL_SOCKET, SO_RCVTIMEO, array("sec" => 2, "usec" => 0));	
+			//socket_set_nonblock($sock);	// то же самое: ожидание будет вечным, вопреки документации.
 			// Это не работает в PHP 8, где socket - это пустой объект, поэтому == false
 			// а get_resource_type даёт ошибку, потому что аргумент не ресурс.
 			//if(!$sock or (get_resource_type($sock) != 'Socket')) {
@@ -496,7 +506,10 @@ do {
 			// и могут быть клиенты, передающие данные потоко: $messages[$sockKey]['PUT'] == TRUE
 			// которые образовались по команде CONNECT. Для них то же самое ниже.
 			// Ещё updAndPrepare вызывается по приходу команды UPDATE для аргументов этой команды.
-			$buf = @socket_read($socket, 1048576, PHP_NORMAL_READ); 	// читаем построчно, gpsd передаёт сообщение целиком в одной строке
+			// читаем построчно, gpsd передаёт сообщение целиком в одной строке.
+			// Считаем, что это правильный клиент, и он всегда присыдает /n в конце сообщения.
+			$buf = @socket_read($socket, 1048576, PHP_NORMAL_READ); 	
+			//echo "\nbuf from gpsd=|$buf|\n";		
 			if($err = socket_last_error($socket)) { 	// с сокетом проблемы
 				switch($err){
 				case 114:	// Operation already in progress
@@ -552,23 +565,43 @@ do {
 			// Трудно представить нормальную ситуацию, когда это было бы не так.
 			// А если кто решит зафлудить, то он обломается: никогда не будет принято больше буфера.
 			// Ну вот оно и: 6000 целей AIS имеют объём под 5Мб
-			// Так что нужно читать за сколько-то оборотов
-			$buf = @socket_read($socket, $bufSize, PHP_NORMAL_READ); 	// читаем построчно
+			// Так что нужно читать за сколько-то оборотов.
+			// Но есть проблема: кривой клиент может не прислать \n, и тогда здесь всё будет
+			// стоять вечно.
+			// Поэтому читаем PHP_BINARY_READ, но один раз, с достаточно большим буфером.
+			// Кто не уложился - сам виноват, но это не остановит основной цикл.
+			//echo "\n Читаем PHP_NORMAL_READ из сокета № $sockKey\n";
+			//echo "socket_get_option:  "; print_r(socket_get_option($socket,SOL_SOCKET, SO_RCVTIMEO)); echo "\n";
+			// Чтение в режиме PHP_NORMAL_READ - быстро и удобно, но дурак или злоумышленник может
+			// не прислать \n в конце, и тогда socket_read будет ждать \n вечно. Это нельзя преодолеть.
+			// Уповаем на то, что запись не по протоколу WS требует авторизации, что есть некое препятствие злрумышленнику.
+			$buf = socket_read($socket, $bufSize, PHP_NORMAL_READ); 	// читаем построчно
+			//echo "\n Читаем PHP_BINARY_READ из сокета № $sockKey\n";
+			// Для борьбы с вечным ожиданием \n в режиме PHP_NORMAL_READ следует использовать PHP_BINARY_READ
+			// однако просто так не получится: весь код заточен на получение строки.
+			// В PHP_BINARY_READ нужно получить буфер, поделить на строки, и дальше работать с массивом строк,
+			// а не с одной, как сейчас. Оно надо? Зато нельзя будет всё повесить, просто не послав \n
+			//$buf = socket_read($socket, $bufSize, PHP_BINARY_READ); 	// 
 		};
 		if($err = socket_last_error($socket)) { 	// с сокетом проблемы
 			//echo "\nbuf has type ".gettype($buf)." and=|$buf|\nwith error ".socket_last_error($socket)."\n";		
 			switch($err){
+			case 11:	// socket timeout
+				// считаем, что там есть, и отправим дальше обычным путём. Или правильно забыть?
+				echo "Read data timeout from socket #$sockKey by: " . socket_strerror(socket_last_error($socket)) . "                                 \n"; 	// в общем-то -- обычное дело. Клиент закрывает соединение, мы об этом узнаём при попытке чтения. Если $sockKey == false, то это сокет к gpsd.
+				//$buf = socket_read($socket, 1048576,  PHP_BINARY_READ); 	// читаем до 1MB
+				break;
 			case 114:	// Operation already in progress
 			case 115:	// Operation now in progress
 			//case 104:	// Connection reset by peer		если клиент сразу закроет сокет, в который он что-то записал, то ещё не переданная часть записанного будет отброшена. Поэтому клиент не закрывает сокет вообще, и он закрывается системой с этим сообщением. Но на этой стороне к моменту получения ошибки уже всё считано?
 			//	break;
 			default:
-				echo "Failed to read data from socket #$sockKey $socket by: " . socket_strerror(socket_last_error($socket)) . "                                 \n"; 	// в общем-то -- обычное дело. Клиент закрывает соединение, мы об этом узнаём при попытке чтения. Если $sockKey == false, то это сокет к gpsd.
+				echo "Failed to read data from socket #$sockKey by: " . socket_strerror(socket_last_error($socket)) . "                                 \n"; 	// в общем-то -- обычное дело. Клиент закрывает соединение, мы об этом узнаём при попытке чтения. Если $sockKey == false, то это сокет к gpsd.
 				chkSocks($socket);
 				unset($socket);
-			}
+			};
 		    continue;	// к следующему сокету
-		}
+		};
 		$lastClientExchange = time();
 		
 		// Собственно, содержательная часть
@@ -776,7 +809,7 @@ do {
 		// )
 		// Прийти данные могут как по websocket, так и через обычный socket.
 		// выделим команду и параметры
-		//echo "Сообщение от клиента №$sockKey: ".mb_strlen($buf,'8bit')." байт\n"; //print_r($buf);echo "          \n";
+		//echo "Сообщение от клиента №$sockKey: ".mb_strlen($buf,'8bit')." байт\n"; print_r($buf);echo "          \n";
 		if(!is_array($buf))	$buf = explode(';',$buf); 	// 
 		foreach($buf as $command){
 			if(!$command) continue;

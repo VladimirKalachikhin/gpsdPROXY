@@ -18,7 +18,7 @@ I believe that such functionality must be in **gpsd**. But there is no such thin
 As a side, you may use **gpsdPROXY** to collect data from sources that do not have data lifetime control. For example, from VenusOS where there are no instruments data reliability control, or from SignalK, where there it timestamp at least.  
 Other side effect is storing MOB data and calculate of collision capabilities for AIS targets.  
 But you can just use **gpsdPROXY** as websocket proxy to **gpsd**.  
-However, currently the **gpsdPROXY** is actually a back-end for [GaladrielMap](https://github.com/VladimirKalachikhin/Galadriel-map/tree/master). As such, it has many features poor described in the documentation.
+However, currently the **gpsdPROXY** is actually a back-end for [GaladrielMap](https://github.com/VladimirKalachikhin/Galadriel-map/tree/master). As such, it has many features poor described in the documentation. If you need just **gpsd** via websocket, see [gpsd2websocket](https://github.com/VladimirKalachikhin/gpsd2websocket).
 
 This code is written without the use of AI, "best practices," OOP and IDE.
 
@@ -191,7 +191,7 @@ WATCH={"enable":true,"json":true,"minPeriod":"2"} sends data every 2 seconds.
 ##### Data source
 
 `?CONNECT={"host":"","port":""};` Requires you to connect to the specified address as to **gpsd**.  
-`?UPDATE={"updates":""};` Getting data in **gpsd** format.  
+`?UPDATE={"updates":"[]"};` Getting data in **gpsd** format. Data for gpsdPROXY should be transmitted in the same format as it was received from gpsdPROXY, with the exception of ALARM data. They should be passed to each ALARM class separately, rather than the entire ALARM structure.  
 
 ##### Waypoints control
 

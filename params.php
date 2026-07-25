@@ -62,6 +62,9 @@ $gpsdProxyTimeouts = array(  	// время в секундах после по�
 	'course' => 60*3, 	// 
 	'heading' => 60*3, 	// 
 	'maneuver' => 60*3 	// 
+),
+'ALARM' => array(
+	'depth' => 2
 )
 );
 
@@ -89,8 +92,26 @@ $boatInfo = array(
 
 // Контроль возможности столкновений
 // Collision detector
-// 	Дистанция, до которой определяется возможность столкновения, в минутах движения
-$collisionDistance = 10;	// minutes of movement
+// Однако, параметр из netAIS boatInfo.ini имеет преимущество.
+// However, the parameter from netAIS boatInfo.ini takes precedence.
+// 	Дистанция, до которой определяется возможность столкновения, в минутах движения.
+$collisionDistance = 10;	// The distance to which the possibility of a collision is determined, minutes of movement.
+
+// Контроль опасной глубины
+// Depth alarm
+// Строка запуска демона, контролирующего глубину
+// The launch string for the depth-controlling daemon
+//$depthControlDaemonStart = "ssh user@host 'nohup php /GaladrielMap/depthAlarm/depthCheck.php 2>&1 &'";
+$depthControlDaemonStart = "$phpCLIexec ../depthAlarm/depthCheck.php";
+// Однако, параметр из netAIS boatInfo.ini имеет преимущество.
+// However, the parameter from netAIS boatInfo.ini takes precedence.
+// 	Расстояние от текущего положения, в пределах которого контролируется глубина, в минутах движения
+$depthControlDistance = $collisionDistance;	// The distance from the current position within which the depth is controlled, minutes of movement
+//$dangerDepth=5;	// Недостаточная глубина. Warn depth.
+//$shallowDepth=2;	// Мелководье, опасная глубина. Shallow.
+$dangerDepth=10;	// Недостаточная глубина. Warn depth.
+$shallowDepth=5;	// Мелководье, опасная глубина. Shallow.
+
 
 // Путевая точка
 // Расстояние в метрах до текущей путевой точки, при котором точка считается достигнутой.

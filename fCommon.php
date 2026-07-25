@@ -46,7 +46,10 @@ if(!$sock) {
 	echo "Failed to create server socket by reason: " . socket_strerror(socket_last_error()) . "\n";
 	return FALSE;
 };
+
 $res = socket_set_option($sock, SOL_SOCKET, SO_REUSEADDR, 1);	// чтобы можно было освободить ранее занятый адрес, не дожидаясь, пока его освободит система
+//$res = socket_set_option($sock, SOL_SOCKET, SO_RCVTIMEO, array("sec" => 2, "usec" => 0));	// timeout ожидания данных, но он действует только в режиме PHP_BINARY_READ, не в PHP_NORMAL_READ
+
 for($i=0;$i<100;$i++) {	// PHP Warning:  socket_bind(): Unable to bind address [98]: Address already in use
 	$res = @socket_bind($sock, $host, $port);
 	if(!$res) {
@@ -64,7 +67,7 @@ if(!$res) {
 	echo "Failed listennig by: " . socket_strerror(socket_last_error($sock)) . "\n";
 	return FALSE;
 };
-//socket_set_nonblock($sock); 	// подразумевается, что изменений в сокете всегда ждём в socket_select
+//socket_set_nonblock($sock); 	// подразумевается, что изменений в сокете всегда ждём в socket_select. Но это всё равно ни хрена не действует на сокеты в режиме PHP_NORMAL_READ
 return $sock;
 } // end function createSocketServer
 
@@ -1326,6 +1329,15 @@ case 'MOB':	// есть один объект MOB в $instrumentsData['ALARM']
 	//echo "instrumentsDataUpdated['ALARM']={$instrumentsDataUpdated['ALARM']};             \n";
 	//echo "recieved new MOB data:            "; print_r($instrumentsData['ALARM']['MOB']);
 	break;
+case 'depth':
+	// Вообще-то, данные ['ALARM']['depth'] должны быть уничтожены сразу после makeALARM(). Это легко, просто и надёжно.
+	// Но тогда эти данные по POLL не будут получены никогда. Поэтому приходится городить огород с
+	// таймаутом режима ['ALARM']['depth']. Штатно этот режим возникает с приходом объекта ['ALARM']['depth']
+	// который может быть пустым, что как бы приводит к завершению режима. Но пустой объект может и не прийти...
+	$instrumentsData['ALARM']['depth'] = $inInstrumentsData;
+	$instrumentsDataUpdated['ALARM'] = true;
+	//echo "recieved new depth ALARM data:            "; print_r($instrumentsData['ALARM']['depth']);
+	break;
 };
 
 // Проверим актуальность всех данных
@@ -1437,6 +1449,13 @@ foreach($instrumentsData as $class => $devices){
 			};
 		};
 		break;
+	case 'ALARM':
+		if(isset($gpsdProxyTimeouts['ALARM']['depth']) and isset($instrumentsData['ALARM']['depth']['timestamp']) and (($now - $instrumentsData['ALARM']['depth']['timestamp'])>$gpsdProxyTimeouts['ALARM']['depth'])) {
+			$instrumentsData['ALARM']['depth']['data'] = array();
+			$instrumentsDataUpdated['ALARM'] = true;
+			unset($instrumentsData['ALARM']['depth']['timestamp']);
+		};
+		break;
 	};
 };
 return $instrumentsDataUpdated;
@@ -1535,10 +1554,13 @@ foreach($subscribes as $subscribe=>$v){
 		// заточенные на два уровня, обломятся.
 		if($instrumentsData['ALARM']["MOB"]){
 			$POLL["mob"] = $instrumentsData['ALARM']["MOB"];
-		}
+		};
 		if($instrumentsData['ALARM']["collisions"]){
 			$POLL["collisions"] = $instrumentsData['ALARM']["collisions"];
-		}
+		};
+		if($instrumentsData['ALARM']["depth"]){
+			$POLL["depth"] = $instrumentsData['ALARM']["depth"];
+		};
 		break;
 	case "SELF":
 		$POLL["self"] = makeSELF();
@@ -1598,6 +1620,7 @@ $ret = '';
 if(!$instrumentsData["ALARM"]) return $ret;
 $ret = array('class'=>'ALARM');
 $ret['alarms'] = $instrumentsData["ALARM"];
+//echo "[makeALARM] alarm:          "; print_r($ret); echo "\n";
 return $ret;
 }; // end function makeALARM
 
