@@ -102,7 +102,7 @@ $collisionDistance = 10;	// The distance to which the possibility of a collision
 // Строка запуска демона, контролирующего глубину
 // The launch string for the depth-controlling daemon
 //$depthControlDaemonStart = "ssh user@host 'nohup php /GaladrielMap/depthAlarm/depthCheck.php 2>&1 &'";
-$depthControlDaemonStart = "$phpCLIexec ../depthAlarm/depthCheck.php";
+//$depthControlDaemonStart = "$phpCLIexec ../depthAlarm/depthCheck.php";
 // Однако, параметр из netAIS boatInfo.ini имеет преимущество.
 // However, the parameter from netAIS boatInfo.ini takes precedence.
 // 	Расстояние от текущего положения, в пределах которого контролируется глубина, в минутах движения

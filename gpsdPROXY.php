@@ -56,7 +56,7 @@ TPV,ATT,ALARM,AIS,WPT,PANO,SELF
 
 */
 /*
-Version 1.5.0
+Version 1.5.1
 
 1.5.0	depth alarm
 1.4.0	messaging in the form of panorama control
@@ -178,6 +178,12 @@ exec("crontab -l | grep -v '".__FILE__."'  | crontab -");
 
 
 // Поехали
+
+// Запустим depthCheck - проверку опасных глубин по курсу
+if($depthControlDaemonStart) {
+	exec("$phpCLIexec $depthControlDaemonStart > /dev/null 2>&1 &");
+};
+
 $dataSourceConnectionObject = NULL; 	
 $requireFile = NULL;	// имя файла с параметрами основного источника данных
 
@@ -192,6 +198,8 @@ $devicePresent = [];
 'protocol'=>''/'WS'	// признак, что общение происходит по протоколу socket (''), или websocket ('WS')
 'zerocnt' => 0	// счётчик подряд посланных пустых сообщений. 
 'subscribe'=>'' // строка подписки, TPV,AIS,ALARM
+'privileged'=> false | true
+'depthAlarmSender'=> false | true
 ]" номеров сокетов подключившихся клиентов
 */
 $rotateBeam = array("|","/","-","\\");
@@ -204,6 +212,7 @@ $dataSourceZeroCNT = 0;	// счётчик пустых строк, пришед�
 $NminSocketTimeouts = 30;
 $lastTryToDataSocket = time()-($NminSocketTimeouts*$minSocketTimeout+$minSocketTimeout);	// момент последней попытки поднять основной источник данных
 $dataUpdated = 0;	// время последней коммуникации с источником данных, чтобы проверять свежесть данных не при каждом POLL
+$shutdownSended = false;	// флаг, сообщающий, что сообщение SELF с полем shutdown отправлено.
 // флаг-костыль для обозначения ситуации, когда основной источник данных вроде жив,
 // но выдаёт не то.
 // Выставляется пока только в ситуации получения длинной последовательности пустых строк. Это
@@ -231,6 +240,16 @@ do {
 	//echo "\n";
 	//echo "gpsdSock type=".gettype($dataSourceConnectionObject).";\n";
 	//echo "sockets:\n"; print_r($sockets);
+
+	// Оборот произошел по посылке сообщения о выключении.
+	if($shutdownSended){	
+		// Нужно ли перезапускать? Но если наладится приёмник ГПС, связь... Если не 
+		// перезапускать, то нужно вручную перегрузить GaladrielMap, тогда запустится.
+		// Но юзер может и не сообразить...
+		exec('(crontab -l ; echo "*/3 * * * * '.$phpCLIexec.' '.__FILE__.'") | crontab -'); 	// каждые 3 минуты
+		exit("No clients and data, bye. But Cron will revive me.                     \n\n");
+	};
+
 	$SocketTimeout = $minSocketTimeout;	// сделаем, чтобы основной цикл не стоял вечно, для проверки протухания
 	
 	// Если нет основного источника данных, и пора попытаться его поднять.
@@ -296,7 +315,15 @@ do {
 	};
 	//echo "sockets:\n"; print_r($sockets);
 	$info = "";
-	if($sockets) {	// есть, возможно, клиенты, включая тех, кто с CONNECT и UPDATE
+	
+	// Проверим, есть ли у нас клиенты, отличные от тех, кто присылает depth ALARM
+	$clientsPresent = false;
+	foreach($sockets as $n => $data){
+		$clientsPresent = true;
+		if(@$messages[$n]['depthAlarmSender']) $clientsPresent = false;
+		else break;
+	};
+	if($clientsPresent) {	// есть, возможно, клиенты, включая тех, кто с CONNECT и UPDATE
 		// А зачем было сделано принудительное переоткрытие закрытого главного источника?
 		// Как минимум, это приводит к зацикливанию, если у сокета съехала крыша, и он
 		// всё время возвращает пусто вместо ошибки. Тогда сокет будет закрыт по подсчёту
@@ -330,14 +357,14 @@ do {
 		if($noClientTimeout and ((time()-$lastClientExchange)>=$noClientTimeout)){
 			if($dataSourceConnectionObject){
 				if( dataSourceClose($dataSourceConnectionObject)){
-					echo "$dataSourceHumanName connection closed by no clients                                         \r";
+					echo "$dataSourceHumanName connection closed by no clients                                         \n";
 				}
 				else echo "No clients, but data source socket did not close by unknown reason.                           \r";
 			};
 			// Клиентов нет, а есть ли нужные данные?
 			//echo "instrumentsData['ALARM']:"; print_r($instrumentsData['ALARM']);
 			$noData = true;
-			foreach($instrumentsData['ALARM'] as $type => $value){	// считаем нужными только оповещения
+			foreach($instrumentsData['ALARM'] as $type => $value){	// считаем нужными только сохранять состояние оповещений
 				switch($type){
 				case 'MOB':
 					if($value['status']){
@@ -354,11 +381,15 @@ do {
 				};
 			};
 			if($noData){	// нужных данных нет
-				// Нужно ли перезапускать? Но если наладится приёмник ГПС, связь... Если не 
-				// перезапускать, то нужно вручную перегрузить GaladrielMap, тогда запустится.
-				// Но юзер может и не сообразить...
-				exec('(crontab -l ; echo "*/3 * * * * '.$phpCLIexec.' '.__FILE__.'") | crontab -'); 	// каждые 3 минуты
-				exit("No clients and data, bye. But Cron will revive me.                     \n");
+				// Разошлём предупреждение о грядущем выключении тем клиентам, которых мы считаем ненужными, штатным способом.
+				$boatInfo['shutdown'] = 'No clients shutdown';	// Изменим состояние
+				updAndPrepare(array(),null,array('SELF'=>true));	// Вызовем действия по изменению состояния, указав, состояние чего изменилось.
+				echo "No real clients, sending shutdown to the remaining          \n";
+				$shutdownSended = true;
+				//echo "данные для отправки:      ";print_r($messages); echo "    \n";
+			}
+			else{
+				echo "No clients, but has ALARM data, stay continue      \r";
 			};
 			$info = "";
 		};
@@ -369,8 +400,9 @@ do {
 	//$socksWriteDummy = array(); 	// очистим массив 
 	foreach($messages as $n => $data){ 	// пишем только в сокеты, полученные от masterSock путём socket_accept
 		//echo " в sockets объект № $n является ";var_dump($sockets[$n]); echo "    \n";
+		//echo " для сокета № $n имеются данные для отправки ";var_dump($data['output']); echo "    \n";
 		if(@$data['output'])	$socksWrite[] = $sockets[$n]; 	// если есть, что писать -- добавим этот сокет в те, в которые будем писать
-	}
+	};
 	//$socksWriteDummy = $socksWrite;
 	//echo "\n sockets:"; print_r($sockets); echo "\n";
 	//echo "\n socksRead:"; print_r($socksRead); echo "\n";
@@ -848,6 +880,7 @@ do {
 						else $messages[$sockKey]['clientName'] = uuidv4();
 						//echo "\n messages[$sockKey]:"; print_r($messages[$sockKey]);
 						// Сразу отправим ему все уже существующие данные в соответствии с его подпиской
+						// Вообще-то, нужно это делать штатным образом, через updAndPrepare.
 						foreach($messages[$sockKey]['subscribe'] as $subscribe=>$v){
 							//echo "subscribe=$subscribe;                                  \n";
 							$pollWatchExist[$subscribe] = TRUE;	// отметим, что есть сокет с режимом WATCH и некоторой подпиской

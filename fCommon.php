@@ -20,6 +20,9 @@
 // updInstrumentsData
 // chkFreshOfData
 // dataSourceSave() 
+// makeAIS()
+// makeSELF()
+// makeAISlist()
 // makePOLL
 // makeWATCH('TPV')
 // makeALARM()
@@ -575,6 +578,7 @@ global $messages, $pollWatchExist, $instrumentsData;
 //echo "\n[updAndPrepare] sockKey=$sockKey;                   \n";
 //print_r($inInstrumentsData);
 //if($instrumentsData['AIS']['538008208']) {echo "mmsi: Princess Margo\n"; print_r($instrumentsData['AIS']['538008208']['data']); echo "\n";};
+//echo "[updAndPrepare] В начале: instrumentsDataUpdated:       "; print_r($instrumentsDataUpdated); echo "\n";
 
 if($inInstrumentsData) {
 	foreach($inInstrumentsData as $inInstrument){
@@ -625,6 +629,9 @@ if($pollWatchExist){	// есть режим WATCH, надо подготовит
 			// а value - для данных. Во всех остальных случаях value = true.
 			$PANO = json_encode($instrumentsDataUpdated['PANO'], JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE)."\r\n\r\n";	// так как PANO не есть состояние сервера, а только сообщение, пересылаемое между клиентами, оно хранится непосредственно в $instrumentsDataUpdated
 			//echo "\n [updAndPrepare] prepare PANO data to send=$PANO";
+			break;
+		case "SELF":
+			$SELF = json_encode(makeSELF(), JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE)."\r\n\r\n";
 			break;
 		};
 	};
@@ -678,6 +685,9 @@ if($pollWatchExist){	// есть режим WATCH, надо подготовит
 				$messages[$socket]['output'][] = $PANO;
 				//echo "sending PANO to socket=$socket;                    \n";
 				break;
+			case "SELF":
+				$messages[$socket]['output'][] = $SELF;
+				break;
 			};
 		};
 	};
@@ -709,7 +719,7 @@ Array
 {"class":"AIS","device":"tcp://localhost:2222","type":1,"repeat":0,"mmsi":244660492,"scaled":false,"status":0,"status_text":"Under way using engine","turn":-128,"speed":0,"accuracy":true,"lon":3424893,"lat":31703105,"course":0,"heading":511,"second":25,"maneuver":0,"raim":true,"radio":81955}
 
 */
-global $instrumentsData,$gpsdProxyTimeouts,$collisionDistance,$dataUpdated,$boatInfo;
+global $instrumentsData,$gpsdProxyTimeouts,$collisionDistance,$dataUpdated,$boatInfo,$messages;
 $instrumentsDataUpdated = array(); // массив, где указано, какие классы изменениы и кем.
 $now = time();
 //echo "\ninInstrumentsData="; print_r($inInstrumentsData);echo"\n";
@@ -1337,6 +1347,7 @@ case 'depth':
 	$instrumentsData['ALARM']['depth'] = $inInstrumentsData;
 	$instrumentsDataUpdated['ALARM'] = true;
 	//echo "recieved new depth ALARM data:            "; print_r($instrumentsData['ALARM']['depth']);
+	$messages[$sockKey]['depthAlarmSender'] = true;
 	break;
 };
 
@@ -1451,9 +1462,10 @@ foreach($instrumentsData as $class => $devices){
 		break;
 	case 'ALARM':
 		if(isset($gpsdProxyTimeouts['ALARM']['depth']) and isset($instrumentsData['ALARM']['depth']['timestamp']) and (($now - $instrumentsData['ALARM']['depth']['timestamp'])>$gpsdProxyTimeouts['ALARM']['depth'])) {
-			$instrumentsData['ALARM']['depth']['data'] = array();
+			//$instrumentsData['ALARM']['depth']['data'] = array();
+			//unset($instrumentsData['ALARM']['depth']['timestamp']);
+			$instrumentsData['ALARM']['depth'] = array();
 			$instrumentsDataUpdated['ALARM'] = true;
-			unset($instrumentsData['ALARM']['depth']['timestamp']);
 		};
 		break;
 	};
