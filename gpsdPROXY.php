@@ -551,7 +551,7 @@ do {
 				//case 104:	// Connection reset by peer		если клиент сразу закроет сокет, в который он что-то записал, то ещё не переданная часть записанного будет отброшена. Поэтому клиент не закрывает сокет вообще, и он закрывается системой с этим сообщением. Но на этой стороне к моменту получения ошибки уже всё считано?
 				//	break;
 				default:
-					echo "Failed to read data from $dataSourceHumanName socket $socket by: " . socket_strerror(socket_last_error($socket)) . "                                 \n"; 	// в общем-то -- обычное дело. Клиент закрывает соединение, мы об этом узнаём при попытке чтения. Если $sockKey == false, то это сокет к gpsd.
+					echo "Failed to read data from $dataSourceHumanName socket by: " . socket_strerror(socket_last_error($socket)) . "                                 \n"; 	// в общем-то -- обычное дело. Клиент закрывает соединение, мы об этом узнаём при попытке чтения. Если $sockKey == false, то это сокет к gpsd.
 					chkSocks($socket);
 				}
 				continue;	// к следующему сокету
@@ -561,7 +561,7 @@ do {
 			else {
 				$dataSourceZeroCNT++;
 				if($dataSourceZeroCNT>20){
-					echo "To many empty strings from $dataSourceHumanName socket $socket                     \n"; 	// бывает, источник данных умер, а сокет -- нет. Тогда из него читается пусто.
+					echo "To many empty strings from $dataSourceHumanName socket                     \n"; 	// бывает, источник данных умер, а сокет -- нет. Тогда из него читается пусто.
 					//chkSocks($socket);	// закрыть и открыть снова
 					dataSourceClose($dataSourceConnectionObject);	// вместо переоткрытия главного источника - закроем его. Откроем потом, через время.
 					//echo "\n socksRead:"; print_r($socksRead); echo "\n";
