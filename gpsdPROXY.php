@@ -928,7 +928,7 @@ do {
 					};
 				}
 				elseif($params['enable'] === FALSE){ 	// клиент сказал: всё
-					if($messages[$n]['protocol'] == 'WS'){
+					if(isset($messages[$n]['protocol']) and ($messages[$n]['protocol'] == 'WS')){	// PHP 8 must die
 						$messages[$sockKey]['output'][] = array("It's all",'close');	// скажем послать фрейм, прекращающий соединение. Клиент закрое сокет, потом этот сокет обработается как дефектный
 					}
 					else {
