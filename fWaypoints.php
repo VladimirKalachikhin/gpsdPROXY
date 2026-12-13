@@ -60,7 +60,7 @@ function getNearestWPTi($pos){
 global $way;
 //echo "[getNearestWPTi] pos:";print_r($pos);echo"\n";
 //echo "[getNearestWPTi] way:";print_r($way);echo"\n";
-$minDist = 999999999;
+$minDist = INF;
 $n = null;
 foreach($way as $i=>$wpt){
 	$dist = equirectangularDistance($pos,$wpt);
@@ -77,9 +77,10 @@ function chkWPT(){
 /* Находимся ли мы в указанных окрестностях wpt */
 global $instrumentsData;
 $instrumentsDataUpdated = array(); // массив, где указано, какие классы изменениы и кем.
-if(!$instrumentsData['WPT']) return array();
+if(!isset($instrumentsData['WPT'])) return array();
 foreach($instrumentsData['TPV'] as $device => $data){
 	if(!isset($data['data']['lat']) or !isset($data['data']['lon'])) continue;
+	//echo "Вызываем nearWPT"; print_r($data['data']); echo "\n";
 	if(nearWPT(array('lat'=>$data['data']['lat'],'lon'=>$data['data']['lon']))){	// по данным этого приёмника гпс, мы доехали до следующей путевой точки
 		if(chkWayFile()) nextWPT();
 		$instrumentsDataUpdated['WPT'] = true;
@@ -97,6 +98,7 @@ function nearWPT($pos){
 Не проверяет вообще наличия путевой точки: считается, что раз вызвали, то всё ok.
 */
 global $instrumentsData,$wptPrecision;
+if(!$instrumentsData['WPT']) return false;
 if(equirectangularDistance($pos,$instrumentsData['WPT'])<$wptPrecision) return true;
 return false;
 }; // end function nearWPT

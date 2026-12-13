@@ -15,7 +15,7 @@ case 'getList':
 	$instrumentsDataUpdated['PANO']['masters'] = array();	// для индикации отсутствия сам массив должен быть
 	$instrumentsDataUpdated['PANO']['slaves'] = array();
 	foreach($messages as $sockKey => $sockData){
-		switch($sockData['PANOrole']){
+		switch(@$sockData['PANOrole']){
 		case 'master':
 			$instrumentsDataUpdated['PANO']['masters'][] = $sockData['clientName'];
 			break;

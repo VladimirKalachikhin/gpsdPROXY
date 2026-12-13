@@ -147,7 +147,7 @@ Perhaps someday a separate chat between instances of client applications will be
 
 
 ## Compatibility
-Linux, PHP\<8. The cretinous decisions made at PHP 8 do not allow the **gpsdPROXY** to work at PHP 8, and I do not want to follow these decisions.
+Linux, PHP>=7. You pay with performance for the fact that this works in PHP 8.
 
 ## Install
 Just copy files to any dir and configure.

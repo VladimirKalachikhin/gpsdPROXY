@@ -56,7 +56,7 @@ TPV,ATT,ALARM,AIS,WPT,PANO,SELF
 
 */
 /*
-Version 1.5.1
+Version 1.5.2
 
 1.5.0	depth alarm
 1.4.0	messaging in the form of panorama control
@@ -84,7 +84,7 @@ require('fGeometry.php'); 	//
 require('fCollisions.php'); 	// 
 require('fWaypoints.php'); 	// 
 require('fPano.php'); 	// 
-if($grantsAddrList)	require('fNetGrants.php');
+if(@$grantsAddrList)	require('fNetGrants.php');
 
 if(IRun()) { 	// Я ли?
 	echo "I'm already running, exiting.\n"; 
@@ -96,7 +96,7 @@ if(IRun()) { 	// Я ли?
 @mkdir(pathinfo($backupFileName, PATHINFO_DIRNAME));
 if(@filemtime($backupFileName)<(time()-86400)) @unlink($backupFileName);	// файл был обновлён более суток назад
 else $instrumentsData = @json_decode(@file_get_contents($backupFileName), true);
-if(!$instrumentsData) $instrumentsData = array(); 	
+if(!isset($instrumentsData)) $instrumentsData = array(); 	
 //echo "instrumentsData from backup:  "; print_r($instrumentsData); echo "\n";
 // Переменные
 $defaultSubscribe = array('TPV'=>TRUE,'ATT'=>TRUE,'AIS'=>TRUE,'ALARM'=>TRUE,'WPT'=>TRUE);
@@ -134,23 +134,23 @@ if(@$netAISconfig) {	// params.php
 		$boatInfo = $saveBoatInfo;
 	}
 	else {
-		if(!$boatInfo['shipname']) $boatInfo['shipname'] = $saveBoatInfo['shipname'];
-		if(!$boatInfo['mmsi']) $boatInfo['mmsi'] = $saveBoatInfo['mmsi'];
-		if(!$boatInfo['length']) $boatInfo['length'] = $saveBoatInfo['length'];
-		if(!$boatInfo['beam']) $boatInfo['beam'] = $saveBoatInfo['beam'];
-		if(!$boatInfo['to_bow']) $boatInfo['to_bow'] = $saveBoatInfo['to_bow'];
-		if(!$boatInfo['to_stern']) $boatInfo['to_stern'] = $saveBoatInfo['to_stern'];
-		if(!$boatInfo['to_port']) $boatInfo['to_port'] = $saveBoatInfo['to_port'];
-		if(!$boatInfo['to_starboard']) $boatInfo['to_starboard'] = $saveBoatInfo['to_starboard'];
+		if(!isset($boatInfo['shipname'])) $boatInfo['shipname'] = $saveBoatInfo['shipname'];	// PHP 8 must die
+		if(!isset($boatInfo['mmsi'])) $boatInfo['mmsi'] = $saveBoatInfo['mmsi'];
+		if(!isset($boatInfo['length'])) $boatInfo['length'] = $saveBoatInfo['length'];
+		if(!isset($boatInfo['beam'])) $boatInfo['beam'] = $saveBoatInfo['beam'];
+		if(!isset($boatInfo['to_bow'])) $boatInfo['to_bow'] = $saveBoatInfo['to_bow'];
+		if(!isset($boatInfo['to_stern'])) $boatInfo['to_stern'] = $saveBoatInfo['to_stern'];
+		if(!isset($boatInfo['to_port'])) $boatInfo['to_port'] = $saveBoatInfo['to_port'];
+		if(!isset($boatInfo['to_starboard'])) $boatInfo['to_starboard'] = $saveBoatInfo['to_starboard'];
 	}
 	unset($saveBoatInfo);
 }
-if(!@$boatInfo['shipname']) $boatInfo['shipname'] = (string)uniqid();
-if(!@$boatInfo['mmsi']) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
-if(!@$boatInfo['dangerDepth']) $boatInfo['dangerDepth'] = ($dangerDepth)? $dangerDepth : $boatInfo['draught']+2.1;
-if(!@$boatInfo['shallowDepth']) $boatInfo['shallowDepth'] = ($shallowDepth)? $shallowDepth : $boatInfo['draught'];
-if(!@$boatInfo['collisionDistance']) $boatInfo['collisionDistance'] = ($collisionDistance)? $collisionDistance : 10;
-if(!@$boatInfo['depthControlDistance']) $boatInfo['depthControlDistance'] = ($depthControlDistance)? $depthControlDistance : $boatInfo['collisionDistance'];
+if(!isset($boatInfo['shipname'])) $boatInfo['shipname'] = (string)uniqid();
+if(!isset($boatInfo['mmsi'])) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
+if(!isset($boatInfo['dangerDepth'])) $boatInfo['dangerDepth'] = ($dangerDepth)? $dangerDepth : $boatInfo['draught']+2.1;
+if(!isset($boatInfo['shallowDepth'])) $boatInfo['shallowDepth'] = ($shallowDepth)? $shallowDepth : $boatInfo['draught'];
+if(!isset($boatInfo['collisionDistance'])) $boatInfo['collisionDistance'] = ($collisionDistance)? $collisionDistance : 10;	// params.php
+if(!isset($boatInfo['depthControlDistance'])) $boatInfo['depthControlDistance'] = ($depthControlDistance)? $depthControlDistance : $boatInfo['collisionDistance'];
 
 //echo "boatInfo:"; print_r($boatInfo); echo "\n";
 
@@ -160,7 +160,7 @@ if(!isset($wptPrecision)){
 	if($boatInfo['length']) $wptPrecision = 5*$boatInfo['length'];
 	else $wptPrecision = 100;
 };
-if($instrumentsData['WPT']){
+if(isset($instrumentsData['WPT'])){
 	if($instrumentsData['WPT']['wayFileName']){
 		$way = wayFileLoad($instrumentsData['WPT']['wayFileName']);
 		if($way) {
@@ -180,7 +180,7 @@ exec("crontab -l | grep -v '".__FILE__."'  | crontab -");
 // Поехали
 
 // Запустим depthCheck - проверку опасных глубин по курсу
-if($depthControlDaemonStart) {
+if(@$depthControlDaemonStart) {	// params.php оно может не быть.
 	exec("$phpCLIexec $depthControlDaemonStart > /dev/null 2>&1 &");
 };
 
@@ -468,7 +468,7 @@ do {
 			//echo "\nto $n:\n|$msg|\n";
 			$msgParams = null;
 			if(is_array($msg)) list($msg,$msgParams) = $msg;	// второй элемент -- тип фрейма
-			switch($messages[$n]['protocol']){
+			switch(@$messages[$n]['protocol']){
 			case 'WS':
 				//if(!is_string($msg)) echo "Send no WS: |$msg| не строка!\n";
 				$msg = wsEncode($msg,$msgParams);	
@@ -512,7 +512,9 @@ do {
 			// Это не работает в PHP 8, где socket - это пустой объект, поэтому == false
 			// а get_resource_type даёт ошибку, потому что аргумент не ресурс.
 			//if(!$sock or (get_resource_type($sock) != 'Socket')) {
-			if(!$sock) {	// В говняном PHP8 это объект, а в нормальном PHP - ресурс. Поэтому проверить, что именно вернулось от socket_accept довольно громоздко, а потому - не нужно.
+			// В говняном PHP8 это объект, а в нормальном PHP - ресурс. Поэтому проверить, что именно вернулось от socket_accept довольно громоздко, а потому - не нужно.
+			// Однако, по крайней мере в случае неудачи обещают вернуть false.
+			if($sock === false) {	
 				echo "Failed to accept incoming by: " . socket_strerror(socket_last_error($socket)) . "\n";
 				chkSocks($socket); 	// recreate masterSock
 				continue;	// к следующему сокету
@@ -648,7 +650,7 @@ do {
 		}
 		//echo "\nПРИНЯТО ОТ КЛИЕНТА #$sockKey ".mb_strlen($buf,'8bit')." байт, PUT={$messages[$sockKey]['PUT']};\n";
 		if($messages[$sockKey]['greeting']===TRUE){ 	// с этим сокетом уже беседуем, значит -- пришли данные	
-			switch($messages[$sockKey]['protocol']){
+			switch(@$messages[$sockKey]['protocol']){
 			case 'WS':	// ответ за запрос через websocket, здесь нет конца передачи, посылается сколько-то фреймов.
 				//echo "\nПРИНЯТО  из вебсокета ОТ КЛИЕНТА #$sockKey ".mb_strlen($buf,'8bit')." байт\n";
 				//print_r(wsDecode($buf));
@@ -771,7 +773,7 @@ do {
 				if(@$messages[$sockKey]['PUT'] == TRUE){ 	// прочитали из соединения типа CONNECT с каким-то источником данных с протоколом типа gpsg
 					$messages[$sockKey]['inBuf'] .= $buf;	// 
 					if((mb_strlen($buf,'8bit')==$bufSize) and ($buf[-1]!="\n")){	// прочитан ровно буфер, и сообщение не улеглось ровно в буфер
-						continue; 	// к следующему сокету
+						continue 2; 	// к следующему сокету
 					};
 					$buf = trim($messages[$sockKey]['inBuf']);	// 
 					$messages[$sockKey]['inBuf'] = '';	// 
@@ -783,7 +785,7 @@ do {
 					//echo "\n inInstrumentsData from other \n"; print_r($inInstrumentsData);
 					updAndPrepare($inInstrumentsData); // обновим кеш и отправим данные для режима WATCH
 					//echo "\n gpsdData\n"; print_r($instrumentsData);
-					continue; 	// к следующему сокету
+					continue 2; 	// к следующему сокету
 				};
 			}; // end switch protocol
 		}
@@ -810,7 +812,7 @@ do {
 					elseif($msg[0]=='Upgrade' and $msg[1]=='websocket') $messages[$sockKey]['protocol'] = 'WS handshake';	// это запрос на общение по websocket
 				}
 				// определился протокол
-				switch($messages[$sockKey]['protocol']){
+				switch(@$messages[$sockKey]['protocol']){
 				case 'WS handshake':	// ответ за запрос через websocket, в минимальной форме, иначе Chrom не понимает
 					$SecWebSocketAccept = 
 						"HTTP/1.1 101 Switching Protocols\r\n"
@@ -847,12 +849,12 @@ do {
 			if(!$command) continue;
 			if($command[0]!='?') continue; 	// это не команда протокола gpsd
 			$command = rtrim(substr($command,1),';');	// ? ;
-			list($command,$params) = explode('=',$command);
+			@list($command,$params) = explode('=',$command);	// Дебильный PHP 8 говорит PHP Warning:  Undefined array key 1, если list - из одного элемента, что будет, если в строке explode нет символа, по которому делить. Дебилы, б...
 			$params = trim($params);
-			//echo "\n\nRecieved command from Client #$sockKey $socket command=$command; params=$params;\n";
+			//echo "\n\nRecieved command from Client #$sockKey command=$command; params=$params;\n";
 			if($params) $params = json_decode($params,TRUE);
 			else $params = array();
-			if($params['subscribe']) {
+			if(isset($params['subscribe'])) {
 				$params['subscribe'] = array_fill_keys(explode(',',$params['subscribe']),TRUE);
 			};
 			//echo "\n\nparams:"; print_r($params); echo "\n";
@@ -860,7 +862,7 @@ do {
 			switch($command){
 			case 'WATCH': 	// default: ?WATCH={"enable":true}; без параметров === {"enable":false} Это правильно?
 				if($params['enable'] === TRUE){
-					if(!$params['subscribe']) $params['subscribe'] = $defaultSubscribe;
+					if(!isset($params['subscribe'])) $params['subscribe'] = $defaultSubscribe;
 					//echo "\n count(params)=".(count($params)); print_r($params);
 					// вернуть DEVICES
 					$msg = array('class' => 'DEVICES', 'devices' => array($gpsdProxydevice));
@@ -876,7 +878,7 @@ do {
 						// clientName теперь всегда есть, хотя, если клиент имени не присылает - оно бессмысленно.
 						// Однако, вся логика по-прежнему строится на $sockKey, а clientName
 						// нужно для адресации сообщений в сервисе PANO. Ну и может ещё для чего сообщения понадобятся.
-						if($params['clientName']) $messages[$sockKey]['clientName'] = $params['clientName'];
+						if(isset($params['clientName'])) $messages[$sockKey]['clientName'] = $params['clientName'];
 						else $messages[$sockKey]['clientName'] = uuidv4();
 						//echo "\n messages[$sockKey]:"; print_r($messages[$sockKey]);
 						// Сразу отправим ему все уже существующие данные в соответствии с его подпиской
@@ -916,7 +918,7 @@ do {
 						// а клиент с PANOrole иметь подписку ни на что не обязан, хотя не иметь
 						// её на PANO было бы странно. Но updAndPrepare сработает, только если
 						// есть pollWatchExist, т.е., у кого-то на что-то есть подписка.
-						if($params['PANOrole']) {
+						if(isset($params['PANOrole'])) {
 							$messages[$sockKey]['PANOrole'] = $params['PANOrole'];
 							updAndPrepare(null,null,actionPANO(array("action"=>"getList")));	// Всем подписчикам (включая этот) разошлётся список подключенных приложений PANO
 						};
@@ -938,7 +940,7 @@ do {
 				break;
 			case 'POLL':
 				if(!$messages[$sockKey]['POLL']) continue 2; 	// на POLL будем отзываться только после ?WATCH={"enable":true}
-				if(!$params['subscribe']) $params['subscribe'] = $defaultSubscribe;
+				if(!isset($params['subscribe'])) $params['subscribe'] = $defaultSubscribe;
 				$POLL = makePOLL($params['subscribe']);	// подготовим данные в соответствии с подпиской
 				//echo "\nPOLL recieved, prepare data:"; print_r($POLL);
 				//echo "\n\nPOLL  params:"; print_r($params); echo "\n";
@@ -947,7 +949,7 @@ do {
 				break;
 			case 'CONNECT':	// подключиться к этому сокету как к gpsd. Используется, например, в netAISclient. Эта операция требует авторизации.
 				if(!$messages[$sockKey]['privileged']) break;	// авторизация. Клиенту сообщать не будем?
-				echo "recieved CONNECT! #$sockKey $socket                                     \n";
+				echo "recieved CONNECT! #$sockKey                                     \n";
 				if(@$params['host'] and @$params['port']) { 	// указано подключиться туда
 					// Видимо, разрешать переподключаться за пределы локальной сети как-то неправильно...
 				}

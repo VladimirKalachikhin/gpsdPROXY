@@ -138,14 +138,16 @@ else {	// один из входящих сокетов, или оно вооб�
 	echo "Close client socket #$n type ".gettype($socket)." by error or by life                    \n";
 	if($n !== FALSE){
 		unset($sockets[$n]);
-		if($messages[$n]['PANOrole']) $action = 'PANOrole';
+		if(isset($messages[$n]['PANOrole'])) $action = 'PANOrole';
 		unset($messages[$n]);
 		$pollWatchExist = array();	// очистим список сокетов с режимом WATCH
 		foreach($messages as $ind => $sockData){	// для каждого сокета
-			if($sockData['POLL'] !== 'WATCH') continue;
+			if(isset($sockData['POLL']) and ($sockData['POLL'] !== 'WATCH')) continue;	// PHP 8 must die
 			// для соответствующего сокета указано посылать непрерывно.
 			// === потому что $data['POLL'] на момент сравнения может иметь тип boolean, и при == произойдёт приведение 'WATCH' к boolean;
-			$pollWatchExist = array_merge($pollWatchExist,$sockData['subscribe']);	// отметим, что есть сокет с режимом WATCH и некоторой подпиской // массивы со строковыми ключами
+			if(isset($sockData['subscribe'])){	// PHP 8 must die
+				$pollWatchExist = array_merge($pollWatchExist,$sockData['subscribe']);	// отметим, что есть сокет с режимом WATCH и некоторой подпиской // массивы со строковыми ключами
+			};
 		};
 	};
 	$n = array_search($socket,$socksRead);	// 
@@ -638,7 +640,7 @@ if($pollWatchExist){	// есть режим WATCH, надо подготовит
 	$pollWatchExist = array();	// нет сокетов с режимом WATCH
 	$now = microtime(true);
 	foreach($messages as $socket => $sockData){	// для каждого сокета
-		if($sockData['POLL'] !== 'WATCH') continue;
+		if(@$sockData['POLL'] !== 'WATCH') continue;
 		// для соответствующего сокета указано посылать непрерывно.
 		// === потому что $data['POLL'] на момент сравнения может иметь тип boolean, и при == произойдёт приведение 'WATCH' к boolean;
 		$pollWatchExist = array_merge($pollWatchExist,$sockData['subscribe']);	// отметим, что есть сокет с режимом WATCH и некоторой подпиской // массивы со строковыми ключами
@@ -681,7 +683,7 @@ if($pollWatchExist){	// есть режим WATCH, надо подготовит
 				break;
 			case "PANO":
 				// Если сообщение адресное - отошлём только адресату
-				if($instrumentsDataUpdated['PANO']['clientToName'] and ($instrumentsDataUpdated['PANO']['clientToName'] != $sockData['clientName'])) break;
+				if(isset($instrumentsDataUpdated['PANO']['clientToName']) and ($instrumentsDataUpdated['PANO']['clientToName'] != $sockData['clientName'])) break;
 				$messages[$socket]['output'][] = $PANO;
 				//echo "sending PANO to socket=$socket;                    \n";
 				break;
@@ -719,7 +721,7 @@ Array
 {"class":"AIS","device":"tcp://localhost:2222","type":1,"repeat":0,"mmsi":244660492,"scaled":false,"status":0,"status_text":"Under way using engine","turn":-128,"speed":0,"accuracy":true,"lon":3424893,"lat":31703105,"course":0,"heading":511,"second":25,"maneuver":0,"raim":true,"radio":81955}
 
 */
-global $instrumentsData,$gpsdProxyTimeouts,$collisionDistance,$dataUpdated,$boatInfo,$messages;
+global $instrumentsData,$gpsdProxyTimeouts,$dataUpdated,$boatInfo,$messages;
 $instrumentsDataUpdated = array(); // массив, где указано, какие классы изменениы и кем.
 $now = time();
 //echo "\ninInstrumentsData="; print_r($inInstrumentsData);echo"\n";
@@ -816,7 +818,7 @@ case 'TPV':	// A TPV object is a time-position-velocity report.
 case 'netAIS':
 	//echo "\n[updInstrumentsData] netAIS Data: "; print_r($inInstrumentsData); echo "\n";
 	foreach($inInstrumentsData['data'] as $vehicle => $data){
-		if($data['class'] == 'MOB'){	// сообщение MOB
+		if(@$data['class'] == 'MOB'){	// сообщение MOB
 			//echo "\n[updInstrumentsData] netAIS MOB Data: "; print_r($data); echo "\n";
 			if($data['status']){	//echo "в пришедших данных есть статус MOB          \n";
 				if($instrumentsData['ALARM']['MOB']['status']){	 //echo "[updInstrumentsData] netAIS: режим MOB есть, в пришедших данных есть.\n";// echo "instrumentsData['ALARM']['MOB']:"; print_r($instrumentsData['ALARM']['MOB']);echo "\n";
@@ -902,7 +904,7 @@ case 'netAIS':
 		}
 		else {	// netAIS vessel
 			$vehicle = (string)$vehicle;	// mmsi должна быть строкой
-			$timestamp = $data['timestamp'];
+			$timestamp = @$data['timestamp'];
 			if(!$timestamp) $timestamp = $now;
 			$instrumentsData['AIS'][$vehicle]['timestamp'] = $timestamp;
 			foreach($data as $type => $value){
@@ -911,7 +913,7 @@ case 'netAIS':
 				$instrumentsDataUpdated['AIS'] = true;
 			}
 			// Посчитаем данные для контроля столкновений:
-			list($instrumentsData['AIS'][$vehicle]['collisionArea'],$instrumentsData['AIS'][$vehicle]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$vehicle]['data'],$collisionDistance);	// fCollisions.php
+			list($instrumentsData['AIS'][$vehicle]['collisionArea'],$instrumentsData['AIS'][$vehicle]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$vehicle]['data'],$boatInfo['collisionDistance']);	// fCollisions.php
 		};
 	}
 	break;
@@ -1301,7 +1303,7 @@ case 'AIS':
 	};
 
 	// Посчитаем данные для контроля столкновений:
-	list($instrumentsData['AIS'][$vehicle]['collisionArea'],$instrumentsData['AIS'][$vehicle]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$vehicle]['data'],$collisionDistance);	// fCollisions.php
+	list($instrumentsData['AIS'][$vehicle]['collisionArea'],$instrumentsData['AIS'][$vehicle]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$vehicle]['data'],$boatInfo['collisionDistance']);	// fCollisions.php
 	//echo "\n Calculated collision areas for $vehicle \n";
 	break;
 case 'MOB':	// есть один объект MOB в $instrumentsData['ALARM']
@@ -1437,20 +1439,20 @@ foreach($instrumentsData as $class => $devices){
 			};
 			if($instrumentsData['AIS'][$id]['cachedTime']){ 	// поищем, не протухло ли чего
 				foreach($instrumentsData['AIS'][$id]['cachedTime'] as $type => $cachedTime){
-					if(!is_null($vehicle['data'][$type]) and $gpsdProxyTimeouts['AIS'][$type] and (($now - $cachedTime) > $gpsdProxyTimeouts['AIS'][$type])) {
+					if(!empty($vehicle['data'][$type]) and isset($gpsdProxyTimeouts['AIS'][$type]) and (($now - $cachedTime) > $gpsdProxyTimeouts['AIS'][$type])) {
 						$instrumentsData['AIS'][$id]['data'][$type] = null;
 						if(in_array($type,array('lat','lon','course','heading','speed'))){	// удалим данные для контроля столкновений, если протухли исходные
-							list($instrumentsData['AIS'][$id]['collisionArea'],$instrumentsData['AIS'][$id]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$id]['data'],$collisionDistance);	// fCollisions.php
+							list($instrumentsData['AIS'][$id]['collisionArea'],$instrumentsData['AIS'][$id]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$id]['data'],$boatInfo['collisionDistance']);	// fCollisions.php
 							//echo "\n Re-calculate collision area for $id \n";
 						}
 						$instrumentsDataUpdated['AIS'] = TRUE;
 						//echo "Данные AIS ".$type." для судна ".$id." протухли на ".($now - $cachedTime)." сек                     \n";
 					}
-					elseif(is_null($vehicle['data'][$type]) and $gpsdProxyTimeouts['AIS'][$type] and (($now - $cachedTime) > (2*$gpsdProxyTimeouts['AIS'][$type]))) {
+					elseif(empty($vehicle['data'][$type]) and isset($gpsdProxyTimeouts['AIS'][$type]) and (($now - $cachedTime) > (2*$gpsdProxyTimeouts['AIS'][$type]))) {
 						unset($instrumentsData['AIS'][$id]['data'][$type]);
 						unset($instrumentsData['AIS'][$id]['cachedTime'][$type]);
 						if(in_array($type,array('lat','lon','course','heading','speed'))){	// удалим данные для контроля столкновений, если протухли исходные
-							list($instrumentsData['AIS'][$id]['collisionArea'],$instrumentsData['AIS'][$id]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$id]['data'],$collisionDistance);	// fCollisions.php
+							list($instrumentsData['AIS'][$id]['collisionArea'],$instrumentsData['AIS'][$id]['squareArea']) = updCollisionArea($instrumentsData['AIS'][$id]['data'],$boatInfo['collisionDistance']);	// fCollisions.php
 							//echo "\n Re-calculate collision area for $id \n";
 						}
 						$instrumentsDataUpdated['AIS'] = TRUE;
@@ -1507,7 +1509,7 @@ function makeAISlist(){
 global $instrumentsData;
 
 $ais = array();
-if($instrumentsData['AIS']) {
+if(isset($instrumentsData['AIS'])) {	// Авторов PHP8 надо было убить в детстве.
 	foreach($instrumentsData['AIS'] as $vehicle => $data){
 		$ais[$vehicle] = $data['data'];
 		$ais[$vehicle]["timestamp"] = $data["timestamp"];		
@@ -1541,7 +1543,7 @@ if((time()-$dataUpdated)>=$minSocketTimeout){	// давно не получал�
 foreach($subscribes as $subscribe=>$v){
 	switch($subscribe){
 	case "TPV":
-		if($instrumentsData['TPV']){
+		if(isset($instrumentsData['TPV'])){
 			foreach($instrumentsData['TPV'] as $device => $data){
 				$POLL["active"] ++;
 				$POLL["tpv"][] = $data['data'];
@@ -1549,7 +1551,7 @@ foreach($subscribes as $subscribe=>$v){
 		}
 		break;
 	case "ATT":
-		if($instrumentsData['ATT']){
+		if(isset($instrumentsData['ATT'])){
 			foreach($instrumentsData['ATT'] as $device => $data){
 				$POLL["active"] ++;
 				$POLL["att"][] = $data['data'];
@@ -1557,20 +1559,20 @@ foreach($subscribes as $subscribe=>$v){
 		}
 		break;
 	case "AIS":
-		if($instrumentsData['AIS'] and (strpos($subscribe,"AIS")!==false or !$subscribe)){
+		if(isset($instrumentsData['AIS']) and (strpos($subscribe,"AIS")!==false or !$subscribe)){
 			$POLL["ais"] = makeAISlist();
 		}
 		break;
 	case "ALARM":
 		// Не правильней было бы $POLL["alarm"]["mob"]? Но тогда разборщики (какие?)
 		// заточенные на два уровня, обломятся.
-		if($instrumentsData['ALARM']["MOB"]){
+		if(isset($instrumentsData['ALARM']["MOB"])){
 			$POLL["mob"] = $instrumentsData['ALARM']["MOB"];
 		};
-		if($instrumentsData['ALARM']["collisions"]){
+		if(isset($instrumentsData['ALARM']["collisions"])){
 			$POLL["collisions"] = $instrumentsData['ALARM']["collisions"];
 		};
-		if($instrumentsData['ALARM']["depth"]){
+		if(isset($instrumentsData['ALARM']["depth"])){
 			$POLL["depth"] = $instrumentsData['ALARM']["depth"];
 		};
 		break;
@@ -1597,7 +1599,7 @@ global $instrumentsData;
 // При этом окажется, что координаты от одного приёмника ГПС, а ошибка этих координат -- от другого, если первый не прислал ошибку
 $WATCH = array();
 $lasts = array(); $times = array();
-if($instrumentsData[$class]){
+if(isset($instrumentsData[$class])){ // Долбохрены превращают PHP8 в Javascript. Ненавижу.
 	foreach($instrumentsData[$class] as $device => $data){
 		foreach($data['data'] as $type => $value){
 			if($type=='device') continue;	// необязательный параметр. Указать своё устройство?
@@ -1629,7 +1631,7 @@ function makeALARM(){
 global $instrumentsData;
 $ret = '';
 //echo "\n instrumentsData[ALARM]:"; print_r($instrumentsData["ALARM"]);
-if(!$instrumentsData["ALARM"]) return $ret;
+if(empty($instrumentsData["ALARM"])) return $ret;
 $ret = array('class'=>'ALARM');
 $ret['alarms'] = $instrumentsData["ALARM"];
 //echo "[makeALARM] alarm:          "; print_r($ret); echo "\n";

@@ -1,13 +1,10 @@
 <?php
-
-if(!$collisionDistance) $collisionDistance = 10;	// minutes of movement
-
 function chkCollisions(){
 /* Проверяет возможность столкновений
 Заполняет $instrumentsData['collisions']
 Возвращает ['ALARM' => TRUE] или []
 */
-global $instrumentsData,$boatInfo,$collisionDistance;
+global $instrumentsData,$boatInfo;
 $instrumentsDataUpdated = array(); // массив, где указано, какие классы изменениы
 //echo "chkCollisions instrumentsData['AIS']:"; print_r($instrumentsData['AIS']); echo "\n";
 
@@ -51,15 +48,16 @@ if(@$instrumentsData['TPV']){
 	}
 }
 
-$wasCollissions = @count($instrumentsData['ALARM']['collisions']);	// было опасностей может не быть. Это не работает в мудацком PHP8, который падает с Fatal error, если аргумент count не массив.
+$wasCollissions = 0;
+if(isset($instrumentsData['ALARM']['collisions'])) $wasCollissions = count($instrumentsData['ALARM']['collisions']);	// было опасностей может не быть. Это не работает в мудацком PHP8, который падает с Fatal error, если аргумент count не массив.
 $instrumentsData['ALARM']['collisions'] = array();
 if(@$boatInfo['lat'] and @$boatInfo['lon']) {	// координаты себя могут исчезнуть, тогда и нет коллизий, но они, возможно, были
-	list($boatInfo['collisionArea'],$boatInfo['squareArea']) = updCollisionArea($boatInfo,$collisionDistance);	// 
+	list($boatInfo['collisionArea'],$boatInfo['squareArea']) = updCollisionArea($boatInfo);	// 
 	//echo "chkCollisions self boatInfo:"; print_r($boatInfo); echo "\n";
 	//$instrumentsData['ALARM']['collisionSegments'] = array();	///////// for collision test purpose /////////
 	if(@$instrumentsData['AIS']){
 		foreach($instrumentsData['AIS'] as $id => $vehicle){	// для каждого судна из AIS
-			if(!$vehicle['data']['lat'] or !$vehicle['data']['lon']) continue;
+			if(!isset($vehicle['data']['lat']) or !isset($vehicle['data']['lon'])) continue;
 			if(chkCollision($id)) {	// проверим возможность столкновения
 				$instrumentsData['ALARM']['collisions'][$id] = array(
 					'lat'=>$vehicle['data']['lat'],
@@ -174,6 +172,7 @@ function updCollisionArea($boatInfo,$collisionDistance=10){
 /* Определим координаты точек опасной зоны и координаты объемлющего
 горизонтального прямоугольника для судна
 $boatInfo: AIS data -like array
+$collisionDistance - своя дистанция контроля опасности, минуты хода. Вообще-то, надо применять две: свою и проверяемого судна. Но про проверяемое судно ничего неизвестно, а минуты хода - относительная величина.
 */
 //echo "updCollisionArea boatInfo:"; print_r($boatInfo); echo "\n";
 
@@ -195,7 +194,7 @@ $bearing = null;
 //echo "\n boatInfo['course']={$boatInfo['course']}; is_int:".(is_int($boatInfo['course']))."; boatInfo['course']===0:".($boatInfo['course']===0).";\n";
 if(isset($boatInfo['course'])) $bearing = $boatInfo['course'];	// degrees
 elseif(isset($boatInfo['track'])) $bearing = $boatInfo['track'];	// degrees
-if($boatInfo['speed']>1) {	// судно движется
+if(@$boatInfo['speed']>1) {	// судно движется
 	$toFront = $boatInfo['speed'] * $collisionDistance * 60 + $toBack;	// speed is real, so cannot be compared to equal
 }
 else {	// судно стоит
@@ -206,7 +205,7 @@ $collisionArea[] = destinationPoint($position,$toBack,$bearing+180);	// наза
 //echo "\nbearing=$bearing; boatInfo['speed']={$boatInfo['speed']}\n";
 
 // Часто приборы AIS шлют 0, когда нет значения. Увы.
-if(($bearing === null) or (($bearing == 0) and ($boatInfo['speed']<1))) {	// ромбик
+if(($bearing === null) or (($bearing == 0) and (@$boatInfo['speed']<1))) {	// ромбик
 	$collisionArea[] = destinationPoint($position,$toBack,$bearing-90);	// 
 	$collisionArea[] = destinationPoint($position,$toBack,$bearing);	// 
 	$collisionArea[] = destinationPoint($position,$toBack,$bearing+90);	// 
